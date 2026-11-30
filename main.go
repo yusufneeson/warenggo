@@ -16,10 +16,17 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 
 func main() {
 
-	http.HandleFunc("/api", apiHandler)
-	http.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, "Hello %s\n", r.Host)
-	})
+	// -- use DefaultServeMux --
+	// 	http.HandleFunc("/api", apiHandler)
+	// 	http.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
+	// 		fmt.Fprintf(w, "Hello %s\n", r.Host)
+	// 	})
+	//
+	// 	log.Fatal(http.ListenAndServe(":8000", nil))
+	//
 
-	log.Fatal(http.ListenAndServe(":8000", nil))
+	// -- set manual ServeMux --
+	mux := &http.ServeMux{}
+	mux.HandleFunc("/api", apiHandler)
+	log.Fatal(http.ListenAndServe(":8000", mux))
 }
