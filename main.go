@@ -28,10 +28,16 @@ func (was *WarenggoServer) HandlerFunc(p string, f http.HandlerFunc) {
 
 func (was *WarenggoServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	fmt.Println("New WarenggoServer")
-	var h http.Handler
-	p := r.RequestURI
-	h = was.router[p]
-	h.ServeHTTP(w, r)
+
+	fmt.Println("URL PATH", r.URL.Path)
+	fmt.Println("Request URI", r.RequestURI)
+
+	if fn, ok := was.router[r.URL.Path]; ok {
+		fn(w, r)
+		return
+	}
+
+	http.NotFound(w, r)
 }
 
 // -- old style --
