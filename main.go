@@ -6,11 +6,18 @@ import (
 	"net/http"
 )
 
+func apiHandler(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Add("Accept", "application/json")
+
+	// w.Write([]byte(`{"hai": "hai" }`))
+	fmt.Fprintf(w, `{"hello" : "Hello from %s"}`, r.URL.Path[1:])
+}
+
 func main() {
 
+	http.HandleFunc("/api", apiHandler)
 	http.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Println("Hello")
-
 		fmt.Fprintf(w, "Hello %s\n", r.Host)
 	})
 
