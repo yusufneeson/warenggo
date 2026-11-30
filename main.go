@@ -15,30 +15,49 @@ func apiHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 type WarenggoServer struct {
+	router map[string]http.HandlerFunc
 }
 
-func (ms *WarenggoServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("RequestURI", r.RequestURI)
+func newWarenggoServer() *WarenggoServer {
+	return &WarenggoServer{router: make(map[string]http.HandlerFunc)}
+}
 
+func (was *WarenggoServer) HandlerFunc(p string, f http.HandlerFunc) {
+	was.router[p] = f
+}
+
+func (was *WarenggoServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	fmt.Println("New WarenggoServer")
 	var h http.Handler
-
-	switch r.RequestURI {
-	case "/hello":
-		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			fmt.Fprintf(w, "Hello from WarenggoServer")
-		})
-	case "/api":
-		h = http.HandlerFunc(apiHandler)
-	case "/doPanic":
-		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			panic("Panic deh")
-		})
-	default:
-		h = http.NotFoundHandler()
-	}
-
+	p := r.RequestURI
+	h = was.router[p]
 	h.ServeHTTP(w, r)
 }
+
+// -- old style --
+
+// func (ms *WarenggoServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// 	fmt.Println("RequestURI", r.RequestURI)
+//
+// 	var h http.Handler
+//
+// 	switch r.RequestURI {
+// 	case "/hello":
+// 		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// 			fmt.Fprintf(w, "Hello from WarenggoServer")
+// 		})
+// 	case "/api":
+// 		h = http.HandlerFunc(apiHandler)
+// 	case "/doPanic":
+// 		h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+// 			panic("Panic deh")
+// 		})
+// 	default:
+// 		h = http.NotFoundHandler()
+// 	}
+//
+// 	h.ServeHTTP(w, r)
+// }
 
 func main() {
 
@@ -57,6 +76,9 @@ func main() {
 	// log.Fatal(http.ListenAndServe(":8000", mux))
 	//
 
-	ws := &WarenggoServer{}
-	log.Fatal(http.ListenAndServe(":8000", ws))
+	// ws := &WarenggoServer{}
+
+	was := newWarenggoServer()
+	was.HandlerFunc("/api", apiHandler)
+	log.Fatal(http.ListenAndServe(":8000", was))
 }
