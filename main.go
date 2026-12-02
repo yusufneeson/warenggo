@@ -1,13 +1,14 @@
 package main
 
 import (
-	"database/sql"
+	"context"
 	"fmt"
 	"log"
 	"os"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/joho/godotenv"
-	_ "github.com/lib/pq"
 )
 
 type Config struct {
@@ -37,31 +38,37 @@ func getEnv(key string, fallback string) string {
 	return val
 }
 
-func connectDB() (*sql.DB, error) {
-	cfg := loadConfig()
-	dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable", cfg.DBHost, cfg.DBPort, cfg.DBUser, cfg.DBPass, cfg.DBName)
-
-	db, err := sql.Open("postgres", dsn)
-
-	return db, err
-}
-
 func main() {
 	_ = godotenv.Load()
 
-	db, err := connectDB()
+	cfg := loadConfig()
+
+	// postgres://username:password@localhost:5432/database_name
+	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s", cfg.DBUser, cfg.DBPass, cfg.DBHost, cfg.DBPort, cfg.DBName)
+	conn, err := pgx.Connect(context.Background(), dsn)
 	if err != nil {
-		log.Fatalf("DB Connection error: %v", err)
+		log.Fatalf("DB Connect error %v", err)
+	}
+	defer conn.Close(context.Background())
+
+	type User struct {
+		ID        int64     `db:"id"`
+		Name      string    `db:"name"`
+		Email     string    `db:"email"`
+		CreatedAt time.Time `db:"created_at"`
 	}
 
-	defer db.Close()
-
-	err = db.Ping()
+	rows, err := conn.Query(context.Background(), "SELECT * FROM users")
 	if err != nil {
-		log.Fatalf("DB Connection error: %v", err)
+		log.Fatalf("Query errorL %v", err)
 	}
 
-	fmt.Println("Success connected")
+	users, err := pgx.CollectRows(rows, pgx.RowToStructByName[User])
+	if err != nil {
+		log.Fatalf("Query errorL %v", err)
+	}
+
+	fmt.Println(users)
 
 	// userStore := NewUserStore()
 	// userHandler := NewUserHandler(userStore)
