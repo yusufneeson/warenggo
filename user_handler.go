@@ -14,7 +14,7 @@ func NewUserHandler(store *UserStore) *UserHandler {
 }
 
 func (h *UserHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
-	users, err := h.store.List()
+	users, err := h.store.List(r.Context())
 	if err != nil {
 		http.Error(w, "Failed to load users", http.StatusInternalServerError)
 		return
