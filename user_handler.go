@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/mail"
@@ -85,6 +86,15 @@ func (h *UserHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 
 	if err := h.store.Register(r.Context(), &User{Email: req.Email, Name: req.Name, Password: req.Password}); err != nil {
 		slog.Error("Error store register", "err", err)
+
+		if errors.Is(err, ErrEmailExists) {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"success": false,
+				"msg":     "Email alredy registered",
+			})
+
+			return
+		}
 
 		writeJSON(w, http.StatusInternalServerError, map[string]any{
 			"success": false,
