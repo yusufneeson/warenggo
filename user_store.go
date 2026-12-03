@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -45,31 +47,29 @@ func (s *UserStore) List(ctx context.Context) ([]User, error) {
 	return users, nil
 }
 
-var ErrEmailExists = errors.New("Email alredy exists")
+var ErrEmailExists = errors.New("email already exists")
 
 func (s *UserStore) Register(ctx context.Context, user *User) error {
-	var chk bool
-	_ = s.Conn.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE email=$1)`, user.Email).Scan(&chk)
-
-	if chk {
-		return ErrEmailExists
-	}
-
 	hash, err := hashPassword(user.Password)
 	if err != nil {
-		return err
+		return fmt.Errorf("hash password: %w", err)
 	}
 
-	args := pgx.NamedArgs{
-		"email":    user.Email,
-		"name":     user.Name,
-		"role":     "USER",
-		"password": hash,
-	}
-
-	_, err = s.Conn.Exec(ctx, `INSERT INTO users(email,name,role,password) VALUES(@email, @name, @role, @password)`, args)
+	_, err = s.Conn.Exec(ctx, `INSERT INTO users(email,name,role,password) VALUES(@email, @name, @role, @password)`,
+		pgx.NamedArgs{
+			"email":    user.Email,
+			"name":     user.Name,
+			"role":     "USER",
+			"password": hash,
+		})
 	if err != nil {
-		return err
+		var pgerr *pgconn.PgError
+
+		if errors.As(err, &pgerr) && pgerr.Code == "23505" {
+			return fmt.Errorf("unique constraint: %w", ErrEmailExists)
+		}
+
+		return fmt.Errorf("insert user: %w", err)
 	}
 
 	return nil
