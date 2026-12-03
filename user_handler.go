@@ -42,6 +42,8 @@ type userRequest struct {
 }
 
 func (h *UserHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 
