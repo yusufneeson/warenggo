@@ -90,7 +90,7 @@ func (h *UserHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, ErrEmailExists) {
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"success": false,
-				"msg":     "Email alredy registered",
+				"msg":     "Email already registered",
 			})
 
 			return
