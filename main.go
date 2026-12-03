@@ -5,38 +5,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"os"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/joho/godotenv"
 )
-
-type Config struct {
-	DBPort string
-	DBHost string
-	DBUser string
-	DBPass string
-	DBName string
-}
-
-func loadConfig() Config {
-	return Config{
-		DBPort: getEnv("DB_PORT", ""),
-		DBHost: getEnv("DB_HOST", ""),
-		DBUser: getEnv("DB_USER", ""),
-		DBPass: getEnv("DB_PASS", ""),
-		DBName: getEnv("DB_NAME", ""),
-	}
-}
-
-func getEnv(key string, fallback string) string {
-	val := os.Getenv(key)
-	if val == "" {
-		return fallback
-	}
-
-	return val
-}
 
 func main() {
 	_ = godotenv.Load()
