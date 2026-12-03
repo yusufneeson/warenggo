@@ -26,9 +26,11 @@ func main() {
 
 	userStore := NewUserStore(conn)
 	userHandler := NewUserHandler(userStore)
-	//
+
+	authMiddleware := NewAuthMiddleware(userStore)
+
 	mux := http.NewServeMux()
-	registerRoutes(mux, userHandler)
+	registerRoutes(mux, userHandler, authMiddleware)
 	//
 	if err := http.ListenAndServe(":8000", mux); err != nil {
 		log.Fatal(err)
