@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 )
 
 type UserHandler struct {
@@ -27,18 +28,39 @@ func (h *UserHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 
 func (h *UserHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+
+	defer r.Body.Close()
+
+	w.Header().Set("Content-Type", "application/json")
+
 	var u User
 	if err := decoder.Decode(&u); err != nil {
-		http.Error(w, "Failed to read body", http.StatusBadRequest)
+		w.WriteHeader(http.StatusInternalServerError)
+		fmt.Fprintf(w, `{"success": false, "msg":"Failed to read JSON, error: %s"}`, strings.ReplaceAll(err.Error(), "\"", ""))
+		return
+	}
+
+	if u.Name == "" {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		w.Write([]byte(`{"success": false, "msg" : "Field Name are required"}`))
+		return
+	} else if u.Email == "" {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		w.Write([]byte(`{"success": false, "msg" : "Field Email are required"}`))
+		return
+	} else if u.Password == "" {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		w.Write([]byte(`{"success": false, "msg" : "Field Password are required"}`))
 		return
 	}
 
 	if err := h.store.Register(r.Context(), &u); err != nil {
 		fmt.Println(err)
-		http.Error(w, "Failed to register user", http.StatusInternalServerError)
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"success": false, "msg" : "Failed to register user"}`))
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	w.Write([]byte(`{status: "success"}`))
+	w.Write([]byte(`{"success": true}`))
 }
