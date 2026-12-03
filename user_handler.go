@@ -184,15 +184,23 @@ func (h *UserHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *UserHandler) Profile(w http.ResponseWriter, r *http.Request) {
+	uid := r.Context().Value(userIDKey).(int64)
 
-	token := r.Header.Get("Authorization")
-
-	if err := h.store.Profile(r.Context(), token); err != nil {
-		slog.Error("profile err", "err", err)
+	user, err := h.store.Profile(r.Context(), uid)
+	if err != nil {
+		slog.Error("profile", "err", err)
 
 		writeJSON(w, http.StatusInternalServerError, map[string]any{
 			"success": false,
-			"msg":     "error server " + err.Error(),
+			"msg":     "failed fetch profile " + err.Error(),
 		})
+
+		return
 	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success": true,
+		"msg":     "this is profile",
+		"user":    user,
+	})
 }
