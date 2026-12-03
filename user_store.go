@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -32,6 +35,12 @@ func NewUserStore(conn *pgx.Conn) *UserStore {
 func hashPassword(password string) (string, error) {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
 	return string(hash), err
+}
+
+func sign(msg string, key []byte) []byte {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(msg))
+	return mac.Sum(nil)
 }
 
 func (s *UserStore) List(ctx context.Context) ([]User, error) {
@@ -107,7 +116,7 @@ func (s *UserStore) StoreSession(ctx context.Context, user *User) (string, error
 	_, err := s.Conn.Exec(ctx, `INSERT INTO sessions(user_id, session_id, expires_at) VALUES(@user_id, @session_id, @expires_at)`,
 		pgx.NamedArgs{
 			"user_id":    user.ID,
-			"session_id": token,
+			"session_id": hex.EncodeToString(sign(token, loadConfig().SecKey)),
 			"expires_at": time.Now().Add(30 * time.Minute),
 		})
 
@@ -116,4 +125,19 @@ func (s *UserStore) StoreSession(ctx context.Context, user *User) (string, error
 	}
 
 	return token, nil
+}
+
+func (s *UserStore) Profile(ctx context.Context, token string) error {
+	sig := hex.EncodeToString(sign(token, loadConfig().SecKey))
+
+	var uid string
+
+	err := s.Conn.QueryRow(ctx, `SELECT user_id FROM sessions WHERE session_id=$1 AND expires_at > NOW() LIMIT 1`, sig).Scan(&uid)
+	if err != nil {
+		return fmt.Errorf("select session: %w", err)
+	}
+
+	fmt.Println("oke: ", uid)
+
+	return nil
 }

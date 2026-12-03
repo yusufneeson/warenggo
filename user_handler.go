@@ -1,9 +1,6 @@
 package main
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -179,13 +176,23 @@ func (h *UserHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	mac := hmac.New(sha256.New, loadConfig().SecKey)
-	mac.Write([]byte(token))
-	sig := mac.Sum(nil)
-
-	w.Header().Add("Authorization", hex.EncodeToString(sig))
 	writeJSON(w, http.StatusAccepted, map[string]any{
-		"success": true,
-		"msg":     "Login successfully",
+		"success":      true,
+		"access_token": token,
+		"msg":          "Login successfully",
 	})
+}
+
+func (h *UserHandler) Profile(w http.ResponseWriter, r *http.Request) {
+
+	token := r.Header.Get("Authorization")
+
+	if err := h.store.Profile(r.Context(), token); err != nil {
+		slog.Error("profile err", "err", err)
+
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
+			"success": false,
+			"msg":     "error server " + err.Error(),
+		})
+	}
 }
