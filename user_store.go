@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type User struct {
@@ -24,6 +26,11 @@ func NewUserStore(conn *pgx.Conn) *UserStore {
 	return &UserStore{Conn: conn}
 }
 
+func hashPassword(password string) (string, error) {
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	return string(hash), err
+}
+
 func (s *UserStore) List(ctx context.Context) ([]User, error) {
 	rows, err := s.Conn.Query(ctx, "SELECT * FROM users")
 	if err != nil {
@@ -38,17 +45,29 @@ func (s *UserStore) List(ctx context.Context) ([]User, error) {
 	return users, nil
 }
 
+var ErrEmailExists = errors.New("Email alredy exists")
+
 func (s *UserStore) Register(ctx context.Context, user *User) error {
-	query := `INSERT INTO users(email,name,role,password) VALUES(@email, @name, @role, @password)`
+	var chk bool
+	_ = s.Conn.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE email=$1)`, user.Email).Scan(&chk)
+
+	if chk {
+		return ErrEmailExists
+	}
+
+	hash, err := hashPassword(user.Password)
+	if err != nil {
+		return err
+	}
 
 	args := pgx.NamedArgs{
 		"email":    user.Email,
 		"name":     user.Name,
 		"role":     "USER",
-		"password": user.Password,
+		"password": hash,
 	}
 
-	_, err := s.Conn.Exec(ctx, query, args)
+	_, err = s.Conn.Exec(ctx, `INSERT INTO users(email,name,role,password) VALUES(@email, @name, @role, @password)`, args)
 	if err != nil {
 		return err
 	}
