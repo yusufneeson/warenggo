@@ -1,6 +1,9 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -107,5 +110,82 @@ func (h *UserHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"success": true,
 		"msg":     "User successfully register",
+	})
+}
+
+type LoginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func (h *UserHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+
+	var lr LoginRequest
+	if err := dec.Decode(&lr); err != nil {
+		slog.Error("decode json", "err", err)
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"success": false,
+			"msg":     "Failed to parse JSON: " + err.Error(),
+		})
+
+		return
+	}
+
+	errs := map[string]any{}
+	email := strings.TrimSpace(lr.Email)
+
+	if _, err := mail.ParseAddress(email); err != nil {
+		errs["email"] = "Email invalid"
+	}
+
+	if len(lr.Password) < 8 {
+		errs["password"] = "Password minimal 8 character"
+	}
+
+	if len(errs) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"success": false,
+			"errors":  errs,
+		})
+
+		return
+	}
+
+	user, err := h.store.Login(r.Context(), &User{Email: email, Password: lr.Password})
+	if err != nil {
+		slog.Error("login user", "err", err)
+
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"success": false,
+			"msg":     "Failed login: " + err.Error(),
+		})
+
+		return
+	}
+
+	token, err := h.store.StoreSession(r.Context(), user)
+	if err != nil {
+		slog.Error("store session", "err", err)
+
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
+			"success": false,
+			"msg":     "Failed login: " + err.Error(),
+		})
+
+		return
+	}
+
+	mac := hmac.New(sha256.New, loadConfig().SecKey)
+	mac.Write([]byte(token))
+	sig := mac.Sum(nil)
+
+	w.Header().Add("Authorization", hex.EncodeToString(sig))
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"success": true,
+		"msg":     "Login successfully",
 	})
 }
