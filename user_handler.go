@@ -2,9 +2,10 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
+	"net/mail"
+	"strings"
 )
 
 type UserHandler struct {
@@ -46,6 +47,7 @@ func (h *UserHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 
 	var req userRequest
 	if err := dec.Decode(&req); err != nil {
+		slog.Error("Error json decode", "err", err)
 		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"success": false,
 			"msg":     "Failed to read JSON, error: " + err.Error(),
@@ -53,26 +55,45 @@ func (h *UserHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Name == "" {
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		w.Write([]byte(`{"success": false, "msg" : "Field Name are required"}`))
-		return
-	} else if req.Email == "" {
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		w.Write([]byte(`{"success": false, "msg" : "Field Email are required"}`))
-		return
-	} else if req.Password == "" {
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		w.Write([]byte(`{"success": false, "msg" : "Field Password are required"}`))
+	errs := map[string]any{}
+
+	name := strings.TrimSpace(req.Name)
+	email := strings.TrimSpace(req.Email)
+
+	if len(name) < 3 {
+		errs["name"] = "Field name is required and min length 3 character"
+	}
+
+	if _, err := mail.ParseAddress(email); err != nil {
+		errs["email"] = "Email are invalid"
+	}
+
+	if len(req.Password) < 8 {
+		errs["password"] = "Field password are min length 8 character"
+	}
+
+	if len(errs) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"success": false,
+			"errors":  errs,
+		})
+
 		return
 	}
 
 	if err := h.store.Register(r.Context(), &User{Email: req.Email, Name: req.Name, Password: req.Password}); err != nil {
-		fmt.Println(err)
-		w.WriteHeader(http.StatusInternalServerError)
-		w.Write([]byte(`{"success": false, "msg" : "Failed to register user"}`))
+		slog.Error("Error store register", "err", err)
+
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
+			"success": false,
+			"msg":     "Failed to register user",
+		})
+
 		return
 	}
 
-	w.Write([]byte(`{"success": true}`))
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"success": true,
+		"msg":     "User successfully register",
+	})
 }
