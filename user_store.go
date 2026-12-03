@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"time"
@@ -73,4 +74,46 @@ func (s *UserStore) Register(ctx context.Context, user *User) error {
 	}
 
 	return nil
+}
+
+var ErrEmailNotExists = errors.New("email not exists")
+var ErrPasswordInvalid = errors.New("password invalid")
+
+func (s *UserStore) Login(ctx context.Context, user *User) (*User, error) {
+	rows, err := s.Conn.Query(ctx, `SELECT * FROM users WHERE email=$1`, user.Email)
+	if err != nil {
+		return nil, fmt.Errorf("login user: %w", err)
+	}
+
+	defer rows.Close()
+
+	u, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[User])
+	if err != nil {
+		return nil, fmt.Errorf("login collect row: %w", err)
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(u.Password), []byte(user.Password)); err != nil {
+		return nil, fmt.Errorf("compare hash: %w", ErrPasswordInvalid)
+	}
+
+	return &u, nil
+}
+
+func (s *UserStore) StoreSession(ctx context.Context, user *User) (string, error) {
+	key := make([]byte, 32)
+	rand.Read(key)
+	token := fmt.Sprintf("%x", key)
+
+	_, err := s.Conn.Exec(ctx, `INSERT INTO sessions(user_id, session_id, expires_at) VALUES(@user_id, @session_id, @expires_at)`,
+		pgx.NamedArgs{
+			"user_id":    user.ID,
+			"session_id": token,
+			"expires_at": time.Now().Add(30 * time.Minute),
+		})
+
+	if err != nil {
+		return "", fmt.Errorf("session insert: %w", err)
+	}
+
+	return token, nil
 }
