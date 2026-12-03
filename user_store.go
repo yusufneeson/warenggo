@@ -127,17 +127,27 @@ func (s *UserStore) StoreSession(ctx context.Context, user *User) (string, error
 	return token, nil
 }
 
-func (s *UserStore) Profile(ctx context.Context, token string) error {
+func (s *UserStore) Verify(ctx context.Context, token string) (int64, error) {
 	sig := hex.EncodeToString(sign(token, loadConfig().SecKey))
 
-	var uid string
-
-	err := s.Conn.QueryRow(ctx, `SELECT user_id FROM sessions WHERE session_id=$1 AND expires_at > NOW() LIMIT 1`, sig).Scan(&uid)
-	if err != nil {
-		return fmt.Errorf("select session: %w", err)
+	var uid int64
+	if err := s.Conn.QueryRow(ctx, `SELECT user_id FROM sessions WHERE session_id=$1`, sig).Scan(&uid); err != nil {
+		return uid, fmt.Errorf("select sessions: %w", err)
 	}
 
-	fmt.Println("oke: ", uid)
+	return uid, nil
+}
 
-	return nil
+func (s *UserStore) Profile(ctx context.Context, uid int64) (User, error) {
+	rows, err := s.Conn.Query(ctx, `SELECT * FROM users WHERE id=$1`, uid)
+	if err != nil {
+		return User{}, fmt.Errorf("select user: %w", err)
+	}
+
+	u, err := pgx.CollectOneRow(rows, pgx.RowToStructByName[User])
+	if err != nil {
+		return User{}, fmt.Errorf("collect user: %w", err)
+	}
+
+	return u, nil
 }
