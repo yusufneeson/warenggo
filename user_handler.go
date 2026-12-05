@@ -164,7 +164,7 @@ func (h *UserHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, err := h.store.StoreSession(r.Context(), user)
+	token, refresh, err := h.store.StoreSession(r.Context(), user)
 	if err != nil {
 		slog.Error("store session", "err", err)
 
@@ -177,9 +177,10 @@ func (h *UserHandler) LoginUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusAccepted, map[string]any{
-		"success":      true,
-		"access_token": token,
-		"msg":          "Login successfully",
+		"success":       true,
+		"access_token":  token,
+		"refresh_token": refresh,
+		"msg":           "Login successfully",
 	})
 }
 
