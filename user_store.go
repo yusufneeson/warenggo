@@ -37,6 +37,12 @@ func hashPassword(password string) (string, error) {
 	return string(hash), err
 }
 
+func cryptRand(len int) string {
+	key := make([]byte, len)
+	rand.Read(key)
+	return fmt.Sprintf("%x", key)
+}
+
 func sign(msg string, key []byte) []byte {
 	mac := hmac.New(sha256.New, key)
 	mac.Write([]byte(msg))
@@ -108,30 +114,47 @@ func (s *UserStore) Login(ctx context.Context, user *User) (*User, error) {
 	return &u, nil
 }
 
-func (s *UserStore) StoreSession(ctx context.Context, user *User) (string, error) {
-	key := make([]byte, 32)
-	rand.Read(key)
-	token := fmt.Sprintf("%x", key)
+func (s *UserStore) StoreSession(ctx context.Context, user *User) (string, string, error) {
+	token := cryptRand(32)
+	secKey := loadConfig().SecKey
 
-	_, err := s.Conn.Exec(ctx, `INSERT INTO sessions(user_id, session_id, expires_at) VALUES(@user_id, @session_id, @expires_at)`,
-		pgx.NamedArgs{
-			"user_id":    user.ID,
-			"session_id": hex.EncodeToString(sign(token, loadConfig().SecKey)),
-			"expires_at": time.Now().Add(30 * time.Minute),
-		})
+	var sessionID int64
+	err := s.Conn.QueryRow(ctx, `
+		INSERT INTO sessions(user_id, token_hash, expires_at)
+		VALUES($1, $2, $3)
+		RETURNING id
+	`,
+		user.ID,
+		hex.EncodeToString(sign(token, secKey)),
+		time.Now().Add(5*time.Minute),
+	).Scan(&sessionID)
 
 	if err != nil {
-		return "", fmt.Errorf("session insert: %w", err)
+		return "", "", fmt.Errorf("session insert: %w", err)
 	}
 
-	return token, nil
+	refresh := cryptRand(64)
+	_, err = s.Conn.Exec(ctx, `
+		INSERT INTO refresh_tokens(session_id, refresh_token_hash, expires_at)
+		VALUES($1, $2, $3)
+	`,
+		sessionID,
+		hex.EncodeToString(sign(refresh, loadConfig().SecKey)),
+		time.Now().Add(30*time.Hour*24),
+	)
+
+	if err != nil {
+		return "", "", fmt.Errorf("refresh_tokens insert: %w", err)
+	}
+
+	return token, refresh, nil
 }
 
 func (s *UserStore) Verify(ctx context.Context, token string) (int64, error) {
 	sig := hex.EncodeToString(sign(token, loadConfig().SecKey))
 
 	var uid int64
-	if err := s.Conn.QueryRow(ctx, `SELECT user_id FROM sessions WHERE session_id=$1`, sig).Scan(&uid); err != nil {
+	if err := s.Conn.QueryRow(ctx, `SELECT user_id FROM sessions WHERE token_hash=$1 AND expires_at > NOW()`, sig).Scan(&uid); err != nil {
 		return uid, fmt.Errorf("select sessions: %w", err)
 	}
 
